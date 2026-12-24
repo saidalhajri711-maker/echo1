@@ -33,7 +33,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:16px;m
  <div class="row"><label><input type="checkbox" id="spOn"> Voice Speed<br><i></i></label><input type="range" id="speed" min="0.6" max="1.5" step="0.05" value="0.85"></div>
  <div class="row"><label><input type="checkbox" id="rvOn"> Reverse Voice<br><i></i></label><input type="range" id="piece" min="150" max="900" value="420"></div>
  <div class="row"><span>App Volume<br><i></i></span><input type="range" id="av" min="0" max="200" value="100"></div>
- <div class="row"><span>Mic Volume<br><i></i></span><input type="range" id="mv" min="0" max="500" value="150"></div>
+ <div class="row"><span>Mic Volume<br><i></i></span><input type="range" id="mv" min="0" max="500" value="100"></div>
  <div class="row"><span>Reverb on</span><div class="seg" id="seg"><button data-t="mic">My Voice</button><button data-t="app">App Audio</button><button data-t="both" class="on">Both</button></div></div>
  <div class="row"><span>App Source</span><label class="btn">📂 <span id="fname">Open</span><input id="file" type="file" accept="audio/*,video/*" hidden></label></div>
  <div class="row"><span>شفافية الشرائط</span><input type="range" id="op" min="0" max="80" value="25"></div>
@@ -65,10 +65,9 @@ function setup(){
  room();route();
 }
 function room(){
- if(!C)return;const [d0,br,pre]=P[env],d=env=='Haunted Cavern'?4:d0,sr=C.sampleRate,off=(pre+.05)*sr|0,len=off+(d*sr|0),b=C.createBuffer(2,len,sr);
+ if(!C)return;const [d0,br,pre]=P[env],d=env=='Haunted Cavern'?2.6:d0*.8,sr=C.sampleRate,off=(pre+.05)*sr|0,len=off+(d*sr|0),b=C.createBuffer(2,len,sr);
  for(let c=0;c<2;c++){const x=b.getChannelData(c);let y=0;
-  for(let i=off;i<len;i++){const t=(i-off)/sr;y+=(.75*Math.exp(-t/d)+.1)*((Math.random()*2-1)-y);x[i]=y*Math.exp(-6.9*t/d)*Math.min(1,t/.06)}
-  for(const ms of [13,21,34,47,71])x[off+(ms*(c?1.13:1)*sr/1000|0)]+=.25}
+  for(let i=off;i<len;i++){const t=(i-off)/sr;y+=(.75*Math.exp(-t/d)+.1)*((Math.random()*2-1)-y);x[i]=y*Math.exp(-6.9*t/d)*Math.min(1,t/.06)}}
  N.conv.buffer=b;update();
 }
 function route(){
@@ -80,7 +79,7 @@ function update(){
  for(const k in l){const r=$(k).closest('.row').querySelector('i');r.textContent=l[k]($(k).value)}
  $('name').textContent=env;document.documentElement.style.setProperty('--a',$('op').value/100);
  if(!C)return;const a=$('fx').checked?$('amt').value/100:0,p=P[env];
- N.wet.gain.value=a*1.3;N.echo.gain.value=a*.45;N.fb.gain.value=p[4];N.delay.delayTime.value=p[3];
+ N.wet.gain.value=a*1.3;N.echo.gain.value=0;N.fb.gain.value=p[4];N.delay.delayTime.value=p[3];
  N.dry.gain.value=1;N.app.gain.value=$('av').value/100;N.mic.gain.value=$('mv').value/100;
 }
 // voice speed (pitch) + reverse pieces
@@ -106,7 +105,7 @@ $('mic').onclick=async()=>{
  if(stream){stream.getTracks().forEach(t=>t.stop());N.src.disconnect();N.v.disconnect();stream=null;$('mic').classList.remove('on');return}
  try{
   if(navigator.audioSession)navigator.audioSession.type='play-and-record';
-  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:false}});
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});
   N.src=C.createMediaStreamSource(stream);N.v=voiceNode();N.src.connect(N.v);N.v.connect(N.mic);
   $('mic').classList.add('on');msg('المايك شغال 🎤');
  }catch(e){msg('ما قدرت أشغل المايك: افتح الصفحة برابط https واسمح بالمايك')}
