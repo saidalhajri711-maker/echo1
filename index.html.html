@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Echo HD</title>
+<style>
+:root{--a:.25}
+*{box-sizing:border-box;font-family:Tahoma,Arial,sans-serif}
+body{margin:0;min-height:100vh;background:#16171b;color:#fff;display:flex;align-items:center;justify-content:center;padding:8px;font-size:13px;text-shadow:0 1px 2px #000,0 0 5px #000}
+#win{width:100%;max-width:480px;border-radius:8px;border:1px solid #ffffff55;overflow:hidden;background:#2b2f38 center/cover}
+.bar{display:flex;gap:6px;align-items:center;justify-content:space-between;padding:8px;background:rgba(0,0,0,var(--a))}
+.box{margin:8px;padding:10px;border-radius:8px;background:rgba(0,0,0,var(--a))}
+b.logo{font:italic 900 20px Arial}
+button,select,.btn{background:rgba(255,255,255,calc(var(--a)*.6));color:#fff;border:1px solid #ffffff77;border-radius:4px;padding:6px 10px;text-shadow:inherit;font-size:13px}
+button.on{background:rgba(0,150,190,.55);border-color:#7fe}
+select option{color:#000;text-shadow:none}
+.row{display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center;margin:9px 0}
+input[type=range]{width:100%;appearance:none;height:26px;background:none;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#3cc8e655;border:1px solid #ffffff55}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:16px;margin-top:-6px;border-radius:4px;background:#ffffffcc}
+#list{height:112px;overflow:auto;border:1px solid #ffffff55;border-radius:4px}
+#list div{padding:5px 8px}#list .on{background:rgba(0,120,230,.55)}
+.seg{display:flex;gap:4px}.seg button{flex:1}
+#msg{direction:rtl;text-align:center;min-height:18px}
+</style></head><body>
+<div id="win">
+<div class="bar"><span><b class="logo">ECHO HD</b> Settings</span><label class="btn">🖼 Photo<input id="photo" type="file" accept="image/*" hidden></label></div>
+<div class="box">
+ <label><input type="checkbox" id="fx" checked> Enable Audio Effects</label>
+ <div class="row"><span>Environment<br><b id="name"></b></span><div id="list"></div></div>
+ <div class="row"><span>Effects Amount<br><i></i></span><input type="range" id="amt" min="0" max="100" value="100"></div>
+</div>
+<div class="box">
+ <div class="row"><label><input type="checkbox" id="spOn"> Voice Speed<br><i></i></label><input type="range" id="speed" min="0.6" max="1.5" step="0.05" value="0.85"></div>
+ <div class="row"><label><input type="checkbox" id="rvOn"> Reverse Voice<br><i></i></label><input type="range" id="piece" min="150" max="900" value="420"></div>
+ <div class="row"><span>App Volume<br><i></i></span><input type="range" id="av" min="0" max="200" value="100"></div>
+ <div class="row"><span>Mic Volume<br><i></i></span><input type="range" id="mv" min="0" max="500" value="150"></div>
+ <div class="row"><span>Reverb on</span><div class="seg" id="seg"><button data-t="mic">My Voice</button><button data-t="app">App Audio</button><button data-t="both" class="on">Both</button></div></div>
+ <div class="row"><span>App Source</span><label class="btn">📂 <span id="fname">Open</span><input id="file" type="file" accept="audio/*,video/*" hidden></label></div>
+ <div class="row"><span>شفافية الشرائط</span><input type="range" id="op" min="0" max="80" value="25"></div>
+</div>
+<div class="bar"><button id="def">Default</button><button id="mic">🎤 Mic</button><button id="play">▶ Play</button><button id="save">Save</button></div>
+<div class="bar" id="msg">البس سماعة قبل تشغيل المايك عشان ما يصفّر</div>
+</div>
+<audio id="au" playsinline loop></audio>
+<script>
+const $=id=>document.getElementById(id);
+// [decay seconds, brightness, pre-delay, echo time, echo feedback]
+const P={"Church":[4.5,.35,.035,.28,.3],"Concert Hall":[3.2,.45,.025,.22,.25],"Garage":[1.3,.6,.008,.09,.3],"Haunted Cavern":[5,.3,.04,.36,.45],"Indoor Arena":[4,.4,.05,.42,.35],"Jazz Club":[1.5,.35,.015,.13,.2],"Living Room":[.6,.4,.004,.06,.1],"Opera House":[2.6,.45,.03,.2,.22],"Small Room":[.4,.5,.002,.04,.1],"Theater":[2,.4,.02,.17,.2]};
+let env="Haunted Cavern",target="both",C,N={},stream;
+const msg=t=>$('msg').textContent=t;
+function setup(){
+ if(C){C.resume();return}
+ C=new (window.AudioContext||window.webkitAudioContext)();
+ const g=()=>C.createGain();
+ for(const k of ['app','mic','dry','send','wet','echo','fb','out'])N[k]=g();
+ N.conv=C.createConvolver();N.delay=C.createDelay(1);
+ N.lp=C.createBiquadFilter();N.lp.frequency.value=4500;
+ N.hp=C.createBiquadFilter();N.hp.type='highpass';N.hp.frequency.value=160;
+ const lim=C.createDynamicsCompressor();lim.threshold.value=-8;lim.knee.value=6;lim.ratio.value=14;lim.attack.value=.003;
+ N.send.connect(N.hp);N.hp.connect(N.conv);N.conv.connect(N.wet);N.wet.connect(N.out);
+ N.hp.connect(N.delay);N.delay.connect(N.lp);N.lp.connect(N.fb);N.fb.connect(N.delay);
+ N.lp.connect(N.echo);N.echo.connect(N.out);N.echo.connect(N.conv);
+ N.dry.connect(N.out);N.out.connect(lim);lim.connect(C.destination);
+ C.createMediaElementSource($('au')).connect(N.app);
+ room();route();
+}
+function room(){
+ if(!C)return;const [d0,br,pre]=P[env],d=Math.min(14,d0*2.4),sr=C.sampleRate,off=pre*sr|0,len=off+(d*sr|0),b=C.createBuffer(2,len,sr);
+ for(let c=0;c<2;c++){const x=b.getChannelData(c);let y=0;
+  for(let i=off;i<len;i++){const t=(i-off)/sr;y+=(br+.15)*((Math.random()*2-1)-y);x[i]=y*Math.exp(-6.9*t/d)*Math.min(1,t/.01)}}
+ N.conv.buffer=b;update();
+}
+function route(){
+ if(!C)return;
+ for(const s of ['app','mic']){N[s].disconnect();N[s].connect(N.dry);if(target==s||target=='both')N[s].connect(N.send)}
+}
+function update(){
+ const l={amt:v=>v+'%',speed:v=>'x'+v,piece:v=>v+' ms',av:v=>v+'%',mv:v=>v+'%'};
+ for(const k in l){const r=$(k).closest('.row').querySelector('i');r.textContent=l[k]($(k).value)}
+ $('name').textContent=env;document.documentElement.style.setProperty('--a',$('op').value/100);
+ if(!C)return;const a=$('fx').checked?$('amt').value/100:0,p=P[env];
+ N.wet.gain.value=a*2.6;N.echo.gain.value=a;N.fb.gain.value=Math.min(.72,p[4]+.22);N.delay.delayTime.value=p[3];
+ N.dry.gain.value=1-a*.25;N.app.gain.value=$('av').value/100;N.mic.gain.value=$('mv').value/100;
+}
+// voice speed (pitch) + reverse pieces
+function voiceNode(){
+ const n=C.createScriptProcessor(1024,1,1),R=new Float32Array(16384),W=2400;
+ let w=0,d=0,cur=[],old=[],j=0;
+ n.onaudioprocess=e=>{
+  const I=e.inputBuffer.getChannelData(0),O=e.outputBuffer.getChannelData(0),sp=$('spOn').checked,rv=$('rvOn').checked,r=+$('speed').value,L=C.sampleRate*$('piece').value/1000|0;
+  for(let i=0;i<I.length;i++){
+   let s=I[i];
+   if(rv){cur.push(s);const k=old.length-1-j;s=k>=0?old[k]*Math.min(1,j/300,k/300):0;j++;if(cur.length>=L){old=cur;cur=[];j=0}}
+   R[w]=s;
+   if(sp){d=((d+1-r)%W+W)%W;s=0;
+    for(const h of [d,(d+W/2)%W]){const pos=(w-h+16384)%16384,a=pos|0,f=pos-a;
+     s+=(R[a]*(1-f)+R[(a+1)%16384]*f)*Math.sin(Math.PI*h/W)**2}}
+   O[i]=s;w=(w+1)%16384;
+  }
+ };
+ return n;
+}
+$('mic').onclick=async()=>{
+ setup();
+ if(stream){stream.getTracks().forEach(t=>t.stop());N.src.disconnect();N.v.disconnect();stream=null;$('mic').classList.remove('on');return}
+ try{
+  if(navigator.audioSession)navigator.audioSession.type='play-and-record';
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:true,autoGainControl:false}});
+  N.src=C.createMediaStreamSource(stream);N.v=voiceNode();N.src.connect(N.v);N.v.connect(N.mic);
+  $('mic').classList.add('on');msg('المايك شغال 🎤');
+ }catch(e){msg('ما قدرت أشغل المايك: افتح الصفحة برابط https واسمح بالمايك')}
+};
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;setup();$('au').src=URL.createObjectURL(f);$('fname').textContent=f.name.slice(0,22);$('au').play().catch(()=>msg('اضغط Play'))};
+$('play').onclick=()=>{setup();const a=$('au');if(!a.src)return msg('اختر ملف صوت من Open أول');a.paused?a.play():a.pause()};
+$('au').onplay=()=>$('play').textContent='⏸ Pause';$('au').onpause=()=>$('play').textContent='▶ Play';
+for(const k in P){const e=document.createElement('div');e.textContent=k;e.className=k==env?'on':'';e.onclick=()=>{env=k;[...$('list').children].forEach(c=>c.className=c==e?'on':'');room();update()};$('list').append(e)}
+[...$('seg').children].forEach(b=>b.onclick=()=>{target=b.dataset.t;[...$('seg').children].forEach(c=>c.className=c==b?'on':'');route()});
+document.querySelectorAll('input[type=range],input[type=checkbox]').forEach(x=>x.oninput=update);
+let pic='';
+const show=()=>{if(pic)$('win').style.backgroundImage=`url(${pic})`};
+$('photo').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();im.onload=()=>{const s=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*s;c.height=im.height*s;c.getContext('2d').drawImage(im,0,0,c.width,c.height);pic=c.toDataURL('image/jpeg',.85);show()};im.src=URL.createObjectURL(f)};
+const ids=['amt','speed','piece','av','mv','op'];
+$('def').onclick=()=>{ids.forEach(i=>$(i).value=$(i).defaultValue);$('spOn').checked=$('rvOn').checked=false;$('fx').checked=true;update()};
+$('save').onclick=()=>{try{localStorage.setItem('echohd',JSON.stringify({v:ids.map(i=>$(i).value),pic}));msg('انحفظت الإعدادات والصورة ✓')}catch(e){msg('ما قدرت أحفظ')}};
+try{const s=JSON.parse(localStorage.getItem('echohd'));if(s){ids.forEach((i,n)=>$(i).value=s.v[n]);pic=s.pic;show()}}catch(e){}
+update();
+</script></body></html>
